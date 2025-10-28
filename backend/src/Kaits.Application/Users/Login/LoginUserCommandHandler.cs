@@ -1,0 +1,37 @@
+﻿using Kaits.Application.Abstractions.Authentication;
+using Kaits.Application.Abstractions.Data;
+using Kaits.Application.Abstractions.Messaging;
+using Kaits.Domain.Users;
+using Kaits.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kaits.Application.Users.Login;
+
+internal sealed class LoginUserCommandHandler(
+    IApplicationDbContext context,
+    IPasswordHasher passwordHasher,
+    ITokenProvider tokenProvider) : ICommandHandler<LoginUserCommand, string>
+{
+    public async Task<Result<string>> Handle(LoginUserCommand command, CancellationToken cancellationToken)
+    {
+        User? user = await context.Users
+            .AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Email == command.Email, cancellationToken);
+
+        if (user is null)
+        {
+            return Result.Failure<string>(UserErrors.NotFoundByEmail);
+        }
+
+        bool verified = passwordHasher.Verify(command.Password, user.PasswordHash);
+
+        if (!verified)
+        {
+            return Result.Failure<string>(UserErrors.InvalidPassword);
+        }
+
+        string token = tokenProvider.Create(user);
+
+        return token;
+    }
+}
